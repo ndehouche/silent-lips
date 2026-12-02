@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Silent Lips — webcam silent keyboard</title>
+<style>
+  :root {
+    --bg: #f4f2ee; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #dcd9d2;
+    --rec: #c8322b; --ok: #2f7d4f; --warn: #a86a12; --accent: #23466e;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font: 600 15px/1 var(--mono); letter-spacing: .04em; margin: 0; text-transform: uppercase; }
+  #status { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  main { display: grid; grid-template-columns: minmax(320px, 520px) 1fr; gap: 20px; padding: 20px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .stage { position: relative; background: #111; border-radius: 6px; overflow: hidden; aspect-ratio: 4 / 3; }
+  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); object-fit: cover; }
+  .stage.recording { outline: 4px solid var(--rec); }
+  #plot { width: 100%; height: 120px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin-top: 10px; display: block; }
+  .legend { font: 11px var(--mono); color: var(--muted); display: flex; gap: 12px; margin-top: 4px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 3px; vertical-align: middle; margin-right: 4px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  nav { display: flex; border-bottom: 1px solid var(--line); }
+  nav button { flex: 1; border: 0; background: none; padding: 10px; font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  nav button.on { color: var(--ink); border-bottom-color: var(--ink); }
+  section { padding: 16px; display: none; }
+  section.on { display: block; }
+  .prompt { border: 1px solid var(--line); border-radius: 6px; padding: 16px; margin-bottom: 14px; }
+  .prompt .tag { font: 600 11px var(--mono); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+  .prompt .tag.silent { color: var(--accent); }
+  .prompt .word { font: 600 40px/1.15 var(--mono); margin: 6px 0; word-break: break-word; }
+  .prompt .how { color: var(--muted); }
+  .prompt.recording { border-color: var(--rec); }
+  .prompt.recording .tag { color: var(--rec); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  button.b { border: 1px solid var(--line); background: var(--panel); padding: 6px 12px; border-radius: 4px; cursor: pointer; font: inherit; }
+  button.b:hover { border-color: var(--ink); }
+  button.b.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button.b:disabled { opacity: .45; cursor: default; }
+  kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; }
+  #flash { min-height: 20px; color: var(--warn); margin: 6px 0; }
+  table.grid { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 12px; }
+  table.grid td { padding: 3px 4px; border-bottom: 1px solid #efede8; }
+  table.grid td.w { width: 9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cell { display: inline-flex; gap: 2px; padding: 2px 4px; border-radius: 3px; cursor: pointer; border: 1px solid transparent; }
+  .cell:hover { border-color: var(--line); }
+  .cell.sel { border-color: var(--ink); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); display: inline-block; }
+  .dot.s { background: var(--ink); border-color: var(--ink); }
+  .dot.m { background: var(--accent); border-color: var(--accent); }
+  .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); }
+  textarea, input[type=number] { font: 13px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 8px; width: 100%; }
+  #out { min-height: 120px; font-size: 18px; }
+  #vocab { min-height: 260px; }
+  .log { font: 12px var(--mono); max-height: 180px; overflow: auto; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+  .log div.rej { color: var(--muted); }
+  .log div.tent { color: var(--warn); }
+  .big { font: 600 28px var(--mono); }
+  label.inline { display: flex; gap: 8px; align-items: center; }
+  input[type=range] { width: 160px; }
+  h3 { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .06em; margin: 18px 0 6px; color: var(--muted); }
+  h3:first-child { margin-top: 0; }
+  .kbstate { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--line); vertical-align: middle; }
+  .kbstate.on { background: var(--ok); }
+  .kbstate.active { background: var(--rec); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Silent Lips</h1>
+  <span id="status">Starting camera…</span>
+</header>
+<main>
+  <div>
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+    </div>
+    <canvas id="plot"></canvas>
+    <div class="legend">
+      <span><i style="background:#1d1d1b"></i>jaw open</span>
+      <span><i style="background:#23466e"></i>lip gap</span>
+      <span><i style="background:#a86a12"></i>pucker</span>
+      <span><i style="background:#c8322b"></i>movement / word threshold (after training)</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <nav>
+      <button data-tab="collect" class="on">Collect</button>
+      <button data-tab="train">Train</button>
+      <button data-tab="keyboard">Keyboard</button>
+      <button data-tab="setup">Setup</button>
+    </nav>
+
+    <section id="tab-collect" class="on">
+      <div class="prompt" id="prompt"></div>
+      <div class="row">
+        <button class="b primary" id="recBtn">Record <kbd>Space</kbd></button>
+        <button class="b" id="cancelBtn">Cancel <kbd>Esc</kbd></button>
+        <button class="b" id="redoSpoken" hidden>Redo spoken</button>
+        <button class="b" id="redoSilent" hidden>Redo silent</button>
+        <button class="b" id="clearSel" hidden>Back to next</button>
+      </div>
+      <div id="flash"></div>
+      <h3>Progress <span class="muted" id="progressText"></span></h3>
+      <div class="muted" style="font-size:12px;margin-bottom:6px">
+        <span class="dot s"></span> spoken &nbsp; <span class="dot m"></span> silent &nbsp; Click a slot to review or redo it.
+      </div>
+      <table class="grid" id="grid"></table>
+    </section>
+
+    <section id="tab-train">
+      <div class="row">
+        <button class="b primary" id="trainBtn">Train</button>
+        <button class="b" id="cvBtn">Quick check (leave one pair out)</button>
+        <button class="b" id="evalBtn">Evaluate with fresh takes</button>
+      </div>
+      <div id="trainInfo" class="muted"></div>
+      <div id="cvInfo"></div>
+      <div id="evalInfo"></div>
+    </section>
+
+    <section id="tab-keyboard">
+      <div class="row">
+        <button class="b primary" id="kbBtn">Start keyboard</button>
+        <span><span class="kbstate" id="kbState"></span> <span id="kbStateText" class="muted">off</span></span>
+      </div>
+      <div class="row">
+        <label class="inline">Sensitivity <input type="range" id="sens" min="0.5" max="2" step="0.05" value="1"><span id="sensVal" class="mono">1.00</span></label>
+        <label class="inline">Pause ends word <input type="range" id="pause" min="0.25" max="1" step="0.05" value="0.45"><span id="pauseVal" class="mono">0.45 s</span></label>
+        <label class="inline"><input type="checkbox" id="typeGuesses" checked> Type best guesses</label>
+      </div>
+      <div class="muted" style="margin-bottom:8px">Mouth one word, close your lips and hold still for a moment, then the next.</div>
+      <div class="big" id="lastPred">&nbsp;</div>
+      <textarea id="out" placeholder="Output appears here"></textarea>
+      <div class="row">
+        <button class="b" id="copyBtn">Copy</button>
+        <button class="b" id="clearOut">Clear</button>
+      </div>
+      <div class="log" id="kbLog"></div>
+    </section>
+
+    <section id="tab-setup">
+      <h3>Vocabulary</h3>
+      <div class="muted" style="margin-bottom:6px">One entry per line: <span class="mono">word = output</span>. Outputs <span class="mono">{space}</span>, <span class="mono">{bksp}</span> and <span class="mono">{enter}</span> are keys. A line with no <span class="mono">=</span> types the word followed by a space.</div>
+      <textarea id="vocab"></textarea>
+      <div class="row">
+        <label class="inline">Pairs per word <input type="number" id="pairGoal" min="1" max="10" style="width:70px"></label>
+        <button class="b primary" id="saveVocab">Save</button>
+        <button class="b" id="smallVocab">Use 6-word test set</button>
+        <button class="b" id="natoVocab">Use NATO keyboard</button>
+      </div>
+      <h3>Data</h3>
+      <div class="row">
+        <button class="b" id="exportBtn">Export takes (JSON)</button>
+        <label class="b" style="cursor:pointer">Import <input type="file" id="importFile" accept="application/json" hidden></label>
+        <button class="b" id="resetBtn">Delete all takes</button>
+      </div>
+      <div id="storageNote" class="muted"></div>
+    </section>
+  </div>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
